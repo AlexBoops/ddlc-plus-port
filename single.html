@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#000000" />
+    <title>Google Docs</title>
+    <link rel="icon" href="https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico" type="image/x-icon" />
+    <link rel="shortcut icon" href="https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico" type="image/x-icon" />
+
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        background: #000000;
+        color: #ffffff;
+        overflow: hidden;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+
+      #unity-canvas {
+        width: min(100vw, 177.78vh) !important;
+        height: min(100vh, 56.25vw) !important;
+        display: block;
+        outline: none;
+        background: #000000;
+      }
+
+      #loading-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: #000000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        transition: opacity 0.35s ease;
+      }
+
+      #loading-overlay.hidden {
+        opacity: 0;
+      }
+
+      #loading-card {
+        min-width: 340px;
+        max-width: 86vw;
+        padding: 18px 22px 20px;
+        background: rgba(13, 13, 15, 0.96);
+        border: 1px solid #27272a;
+        border-radius: 12px;
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.85);
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+
+      #game-title {
+        display: block;
+        margin-bottom: 8px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1.6px;
+        text-transform: uppercase;
+        color: #f472b6;
+      }
+
+      #status-text {
+        font-size: 14px;
+        font-weight: 600;
+        color: #f4f4f5;
+      }
+
+      #bar-bg {
+        width: 100%;
+        height: 8px;
+        margin-top: 12px;
+        background: #27272a;
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      #bar-fill {
+        width: 0%;
+        height: 100%;
+        background: #f472b6;
+        transition: width 0.12s ease;
+      }
+
+      #sub-text {
+        margin-top: 8px;
+        font-size: 11px;
+        color: #a1a1aa;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      #hud-bar {
+        position: fixed !important;
+        top: 12px !important;
+        right: 12px !important;
+        display: flex !important;
+        gap: 8px !important;
+        z-index: 2147483647 !important;
+        opacity: 0.65;
+        transition: opacity 0.2s ease;
+        pointer-events: auto !important;
+      }
+
+      #hud-bar:hover {
+        opacity: 1;
+      }
+
+      .hud-btn {
+        background: rgba(18, 18, 22, 0.92) !important;
+        color: #fff !important;
+        border: 1px solid rgba(244, 114, 182, 0.75) !important;
+        border-radius: 6px !important;
+        padding: 6px 12px !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.5px !important;
+        cursor: pointer !important;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .hud-btn:hover {
+        background: #f472b6 !important;
+        color: #111 !important;
+        border-color: #f472b6 !important;
+      }
+    </style>
+
+    <script>
+      (function () {
+        const DOCS_TITLE = "Google Docs";
+        const DOCS_ICON = "https://ssl.gstatic.com/docs/documents/images/kix-favicon7.ico";
+
+        function ensureCloak(doc) {
+          const d = doc || document;
+          try {
+            if (d.title !== DOCS_TITLE) d.title = DOCS_TITLE;
+            let link = d.querySelector('link[rel="icon"]');
+            if (!link) {
+              link = d.createElement("link");
+              link.rel = "icon";
+              link.href = DOCS_ICON;
+              (d.head || d.documentElement).appendChild(link);
+            } else if (link.href !== DOCS_ICON) {
+              link.href = DOCS_ICON;
+            }
+          } catch (e) {}
+        }
+
+        function ensureHud() {
+          if (!document.body) return;
+          let hud = document.getElementById("hud-bar");
+          if (!hud) {
+            hud = document.createElement("div");
+            hud.id = "hud-bar";
+            hud.innerHTML =
+              '<button class="hud-btn" id="btn-ab" onclick="openCloakedWindow()">about:blank</button>' +
+              '<button class="hud-btn" id="btn-fs" onclick="toggleFullscreen()">Fullscreen</button>';
+            document.body.appendChild(hud);
+          } else if (hud.parentNode !== document.body || document.body.lastElementChild !== hud) {
+            document.body.appendChild(hud);
+          }
+        }
+
+        ensureCloak(document);
+        window.addEventListener("DOMContentLoaded", () => {
+          ensureCloak(document);
+          ensureHud();
+        });
+        window.addEventListener("load", () => {
+          ensureCloak(document);
+          ensureHud();
+        });
+        setInterval(() => {
+          ensureCloak(document);
+          ensureHud();
+        }, 500);
+      })();
+
+      function openCloakedWindow() {
+        const btn = document.getElementById("btn-ab");
+        const win = window.open("about:blank", "_blank");
+        if (!win || win.closed) {
+          if (btn) {
+            btn.textContent = "Allow Popups!";
+            setTimeout(() => {
+              btn.textContent = "about:blank";
+            }, 3000);
+          }
+          return;
+        }
+
+        try {
+          const clone = document.documentElement.cloneNode(true);
+          clone.querySelectorAll('#hud-bar, base, script[src*="DokiDokiLiteratureClubPlus-Test.loader.js"]').forEach((el) => el.remove());
+          const cOverlay = clone.querySelector("#loading-overlay");
+          if (cOverlay) {
+            cOverlay.classList.remove("hidden");
+            cOverlay.removeAttribute("style");
+          }
+          const cCanvas = clone.querySelector("#unity-canvas");
+          if (cCanvas) {
+            cCanvas.removeAttribute("width");
+            cCanvas.removeAttribute("height");
+            cCanvas.removeAttribute("style");
+          }
+          win.document.open();
+          win.document.write("<!DOCTYPE html>\n" + clone.outerHTML);
+          win.document.close();
+          win.document.title = "Google Docs";
+        } catch (e) {}
+      }
+
+      function toggleFullscreen() {
+        const target = document.documentElement;
+        if (!document.fullscreenElement) {
+          const req =
+            target.requestFullscreen ||
+            target.webkitRequestFullscreen ||
+            target.mozRequestFullScreen ||
+            target.msRequestFullscreen;
+          if (req) Promise.resolve(req.call(target)).catch(() => {});
+        } else {
+          const exit =
+            document.exitFullscreen ||
+            document.webkitExitFullscreen ||
+            document.mozCancelFullScreen ||
+            document.msExitFullscreen;
+          if (exit) Promise.resolve(exit.call(target)).catch(() => {});
+        }
+      }
+    </script>
+
+    <script>
+      (function () {
+        if (window.__ddlcPlusBooted) return;
+        window.__ddlcPlusBooted = true;
+
+        const RAW_BASE = "https://raw.githubusercontent.com/AlexBoops/ddlc-plus-port/main/";
+        const JSDELIVR_BASE = "https://cdn.jsdelivr.net/gh/AlexBoops/ddlc-plus-port@main/";
+        const CDN_BASES = [RAW_BASE, JSDELIVR_BASE];
+
+        const DATA_REL = "Build/DokiDokiLiteratureClubPlus-Test.data.unityweb";
+
+        // Every file split into 19 MB chunks with a .parts.json manifest
+        const SPLIT_FILES = {
+          "Build/DokiDokiLiteratureClubPlus-Test.data.unityweb": { parts: 10, bytes: 185000000 },
+          "StreamingAssets/bgm-coarse.cy": { parts: 3, bytes: 50000000 },
+          "StreamingAssets/bgm-ddlcplus-coarse.cy": { parts: 2, bytes: 32000000 },
+          "StreamingAssets/end_text.cy": { parts: 4, bytes: 68000000 },
+          "StreamingAssets/gallery_images.cy": { parts: 8, bytes: 145000000 },
+          "StreamingAssets/gallery_thumbnails.cy": { parts: 2, bytes: 32000000 },
+          "StreamingAssets/gui.cy": { parts: 8, bytes: 145000000 },
+          "StreamingAssets/poem_special.cy": { parts: 2, bytes: 32000000 }
+        };
+
+        const SPLIT_LOOKUP = new Map(
+          Object.entries(SPLIT_FILES).map(([k, v]) => [k.toLowerCase(), { relPath: k, fallback: v }])
+        );
+
+        const cachedBlobs = new Map();
+        const inflightAssembles = new Map();
+        const baseFetch = window.fetch.bind(window);
+
+        function urlOf(input) {
+          if (typeof input === "string") return input;
+          if (input instanceof URL) return input.href;
+          if (input && typeof input.url === "string") return input.url;
+          return String(input || "");
+        }
+
+        function resolveRelPath(rawUrl) {
+          const clean = rawUrl.replace(/\0/g, "").trim().split("?")[0].split("#")[0];
+          if (!clean || /^(blob:|data:)/i.test(clean)) return null;
+          const anchored = clean.match(/(?:^|\/)((?:Build|StreamingAssets|TemplateData)\/.+)$/i);
+          if (anchored) return anchored[1].replace(/^\/+/, "");
+          const repoMatch = clean.match(/\/ddlc-plus-port(?:@main|\/main)?\/(.+)$/i);
+          if (repoMatch) return repoMatch[1].replace(/^\/+/, "");
+          if (!/^(?:https?:\/\/|file:\/\/)/i.test(clean)) return clean.replace(/^\.?\//, "");
+          return null;
+        }
+
+        function matchSplitEntry(relPath) {
+          if (!relPath) return null;
+          return SPLIT_LOOKUP.get(relPath.toLowerCase()) || null;
+        }
+
+        async function fetchFromBases(relPath, bases, onChunkBytes, noStore) {
+          let lastErr;
+          for (const base of bases) {
+            const url = base + relPath;
+            try {
+              const opts = { method: "GET", mode: "cors", credentials: "omit" };
+              if (noStore) opts.cache = "no-store";
+              const res = await baseFetch(url, opts);
+              if (!res.ok) {
+                lastErr = new Error(`HTTP ${res.status} for ${url}`);
+                continue;
+              }
+              if (onChunkBytes && res.body) {
+                const reader = res.body.getReader();
+                const chunks = [];
+                let total = 0;
+                for (;;) {
+                  const { done, value } = await reader.read();
+                  if (done) break;
+                  chunks.push(value);
+                  total += value.byteLength;
+                  onChunkBytes(value.byteLength);
+                }
+                const out = new Uint8Array(total);
+                let offset = 0;
+                for (const c of chunks) {
+                  out.set(c, offset);
+                  offset += c.byteLength;
+                }
+                return out.buffer;
+              }
+              return await res.arrayBuffer();
+            } catch (e) {
+              lastErr = e;
+            }
+          }
+          throw lastErr || new Error("Failed to fetch " + relPath);
+        }
+
+        async function readSplitManifest(relPath, fallback) {
+          try {
+            const buf = await fetchFromBases(`${relPath}.parts.json`, CDN_BASES, null, true);
+            const m = JSON.parse(new TextDecoder().decode(buf));
+            if (m && m.parts > 0) return { parts: m.parts | 0, bytes: m.bytes || fallback.bytes };
+          } catch (e) {}
+          return fallback;
+        }
+
+        function assembleSplitAsset(relPath, fallback, onProgress) {
+          const key = relPath.toLowerCase();
+          if (cachedBlobs.has(key)) return Promise.resolve(cachedBlobs.get(key));
+          if (inflightAssembles.has(key)) return inflightAssembles.get(key);
+
+          const task = (async () => {
+            const manifest = await readSplitManifest(relPath, fallback);
+            let loadedBytes = 0;
+            const partIndices = Array.from({ length: manifest.parts }, (_, i) => i + 1);
+
+            const buffers = await Promise.all(
+              partIndices.map((idx) =>
+                fetchFromBases(`${relPath}.part${idx}`, CDN_BASES, (delta) => {
+                  loadedBytes += delta;
+                  if (onProgress) onProgress(loadedBytes, manifest.bytes, manifest.parts);
+                })
+              )
+            );
+
+            const blobUrl = URL.createObjectURL(new Blob(buffers, { type: "application/octet-stream" }));
+            cachedBlobs.set(key, blobUrl);
+            return blobUrl;
+          })().finally(() => {
+            inflightAssembles.delete(key);
+          });
+
+          inflightAssembles.set(key, task);
+          return task;
+        }
+
+        function showDataProgress(loaded, total, parts) {
+          const statusText = document.getElementById("status-text");
+          const subText = document.getElementById("sub-text");
+          const barFill = document.getElementById("bar-fill");
+          const pct = Math.min(85, Math.round((loaded / total) * 85));
+          if (barFill) barFill.style.width = pct + "%";
+          if (statusText) statusText.textContent = `Loading DDLC Plus… ${pct}%`;
+          if (subText) subText.textContent = `${(loaded / 1048576).toFixed(1)} MB / ${(total / 1048576).toFixed(1)} MB (${parts} chunks)`;
+        }
+
+        // Route fetch()
+        window.fetch = async function (input, init) {
+          const rawUrl = urlOf(input);
+          if (/^(blob:|data:)/i.test(rawUrl)) return baseFetch(rawUrl, init);
+
+          const relPath = resolveRelPath(rawUrl);
+          if (!relPath) return baseFetch(input, init);
+
+          const splitEntry = matchSplitEntry(relPath);
+          if (splitEntry) {
+            const isMainData = splitEntry.relPath.toLowerCase() === DATA_REL.toLowerCase();
+            const blobUrl = await assembleSplitAsset(
+              splitEntry.relPath,
+              splitEntry.fallback,
+              isMainData ? showDataProgress : null
+            );
+            if (isMainData) {
+              const subText = document.getElementById("sub-text");
+              if (subText) subText.textContent = "Decompressing & starting Unity WebGL…";
+            }
+            return baseFetch(blobUrl);
+          }
+
+          const buf = await fetchFromBases(relPath, CDN_BASES, null, false);
+          return new Response(buf, {
+            status: 200,
+            statusText: "OK",
+            headers: {
+              "Content-Type": "application/octet-stream",
+              "Content-Length": String(buf.byteLength)
+            }
+          });
+        };
+
+        // Route XMLHttpRequest (UnityWebRequest / StreamingAssets .cy loaders use XHR)
+        const origOpen = XMLHttpRequest.prototype.open;
+        const origSend = XMLHttpRequest.prototype.send;
+
+        XMLHttpRequest.prototype.open = function (method, url, asyncFlag, ...rest) {
+          const rawUrl = urlOf(url);
+          const relPath = resolveRelPath(rawUrl);
+          const splitEntry = matchSplitEntry(relPath);
+
+          this._ddMethod = (method || "GET").toUpperCase();
+          this._ddAsync = asyncFlag !== false;
+          this._ddSplit = splitEntry;
+
+          if (splitEntry) return;
+
+          const targetUrl = relPath ? RAW_BASE + relPath : rawUrl;
+          if (arguments.length < 3) return origOpen.call(this, method, targetUrl);
+          return origOpen.call(this, method, targetUrl, asyncFlag, ...rest);
+        };
+
+        XMLHttpRequest.prototype.send = function (body) {
+          if (this._ddSplit && this._ddAsync) {
+            const xhr = this;
+            const split = this._ddSplit;
+            const isMainData = split.relPath.toLowerCase() === DATA_REL.toLowerCase();
+
+            assembleSplitAsset(
+              split.relPath,
+              split.fallback,
+              isMainData
+                ? (loaded, total, parts) => {
+                    showDataProgress(loaded, total, parts);
+                    const ev = new ProgressEvent("progress", { lengthComputable: true, loaded, total });
+                    if (typeof xhr.onprogress === "function") xhr.onprogress(ev);
+                    xhr.dispatchEvent(ev);
+                  }
+                : null
+            )
+              .then((blobUrl) => {
+                if (isMainData) {
+                  const subText = document.getElementById("sub-text");
+                  if (subText) subText.textContent = "Decompressing & starting Unity WebGL…";
+                }
+                origOpen.call(xhr, xhr._ddMethod, blobUrl, true);
+                origSend.call(xhr, body);
+              })
+              .catch((err) => {
+                const statusText = document.getElementById("status-text");
+                const subText = document.getElementById("sub-text");
+                if (statusText) statusText.textContent = "Failed to load game asset";
+                if (subText) subText.textContent = err.message;
+              });
+            return;
+          }
+          return origSend.call(this, body);
+        };
+
+        // Web Audio Auto-Unlock
+        const audioCtxs = [];
+        const OrigAudioContext = window.AudioContext || window.webkitAudioContext;
+        if (OrigAudioContext) {
+          const PatchedAudioContext = function (opts) {
+            const ctx = new OrigAudioContext(opts);
+            audioCtxs.push(ctx);
+            return ctx;
+          };
+          PatchedAudioContext.prototype = OrigAudioContext.prototype;
+          window.AudioContext = PatchedAudioContext;
+          if (window.webkitAudioContext) window.webkitAudioContext = PatchedAudioContext;
+
+          const resumeAll = () => {
+            audioCtxs.forEach((c) => {
+              if (c && c.state === "suspended") c.resume().catch(() => {});
+            });
+          };
+          ["pointerdown", "mousedown", "click", "keydown", "touchstart"].forEach((evt) => {
+            window.addEventListener(evt, resumeAll, { capture: true, passive: true });
+          });
+        }
+      })();
+    </script>
+  </head>
+
+  <body>
+    <div id="hud-bar">
+      <button class="hud-btn" id="btn-ab" onclick="openCloakedWindow()">about:blank</button>
+      <button class="hud-btn" id="btn-fs" onclick="toggleFullscreen()">Fullscreen</button>
+    </div>
+
+    <canvas id="unity-canvas" tabindex="-1"></canvas>
+
+    <div id="loading-overlay">
+      <div id="loading-card">
+        <span id="game-title">Doki Doki Literature Club Plus</span>
+        <div id="status-text">Loading DDLC Plus… 0%</div>
+        <div id="bar-bg"><div id="bar-fill"></div></div>
+        <div id="sub-text">Fetching WebGL loader…</div>
+      </div>
+    </div>
+
+    <script>
+      (function bootDdlcPlus() {
+        if (window.__ddlcPlusInstanceStarted) return;
+        window.__ddlcPlusInstanceStarted = true;
+
+        const MAX_DPR = 1.25;
+        const canvas = document.querySelector("#unity-canvas");
+        const overlay = document.querySelector("#loading-overlay");
+        const statusText = document.querySelector("#status-text");
+        const subText = document.querySelector("#sub-text");
+        const barFill = document.querySelector("#bar-fill");
+
+        const LOADER_BASES = [
+          "https://raw.githubusercontent.com/AlexBoops/ddlc-plus-port/main/",
+          "https://cdn.jsdelivr.net/gh/AlexBoops/ddlc-plus-port@main/"
+        ];
+
+        (async () => {
+          let loaderCode = null;
+          let lastErr = null;
+          for (const base of LOADER_BASES) {
+            try {
+              const res = await fetch(base + "Build/DokiDokiLiteratureClubPlus-Test.loader.js");
+              if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              loaderCode = await res.text();
+              break;
+            } catch (e) {
+              lastErr = e;
+            }
+          }
+
+          if (!loaderCode) {
+            statusText.textContent = "Failed to load WebGL loader";
+            subText.textContent = (lastErr && lastErr.message) || "Network error";
+            return;
+          }
+
+          const loaderBlobUrl = URL.createObjectURL(
+            new Blob([loaderCode + "\n//# sourceURL=DokiDokiLiteratureClubPlus-Test.loader.js"], {
+              type: "application/javascript"
+            })
+          );
+
+          const script = document.createElement("script");
+          script.src = loaderBlobUrl;
+          script.onerror = () => {
+            statusText.textContent = "Failed to load WebGL loader";
+            subText.textContent = "Blob script error";
+          };
+          script.onload = async () => {
+            URL.revokeObjectURL(loaderBlobUrl);
+            subText.textContent = "Downloading data chunks…";
+            try {
+              const instance = await createUnityInstance(
+                canvas,
+                {
+                  arguments: [],
+                  dataUrl: "Build/DokiDokiLiteratureClubPlus-Test.data.unityweb",
+                  frameworkUrl: "Build/DokiDokiLiteratureClubPlus-Test.framework.js.unityweb",
+                  codeUrl: "Build/DokiDokiLiteratureClubPlus-Test.wasm.unityweb",
+                  streamingAssetsUrl: "StreamingAssets",
+                  companyName: "Team Salvato",
+                  productName: "Doki Doki Literature Club Plus",
+                  productVersion: "0.1.2417881",
+                  devicePixelRatio: Math.min(window.devicePixelRatio || 1, MAX_DPR),
+                  cacheControl: function () {
+                    return "no-store";
+                  }
+                },
+                (progress) => {
+                  const pct = Math.max(85, Math.round(progress * 100));
+                  barFill.style.width = pct + "%";
+                  statusText.textContent = `Loading DDLC Plus… ${pct}%`;
+                }
+              );
+
+              window.unityInstance = instance;
+              overlay.classList.add("hidden");
+              setTimeout(() => {
+                overlay.style.display = "none";
+              }, 400);
+              canvas.focus();
+            } catch (err) {
+              statusText.textContent = "Failed to load DDLC Plus";
+              subText.textContent = (err && err.message) || String(err);
+              console.error("[DDLC+ Boot Error]", err);
+            }
+          };
+          document.body.appendChild(script);
+        })();
+      })();
+    </script>
+  </body>
+</html>
